@@ -1,6 +1,6 @@
 # Florp contributor handoff
 
-Florp is a local, single-user app for buyers and homeowners to turn plans into editable, walkable models. Prioritize first-pass accuracy, then give the buyer touch-friendly repair tools and a chat assistant that proposes corrections for approval. The repair assistant is planned.
+Florp is a local, single-user app for buyers and homeowners to turn plans into editable, walkable models. Prioritize first-pass accuracy, then give the buyer touch-friendly repair tools and a chat assistant that proposes corrections for approval. Opening advice is available in guided review with explicit consent. General repair chat and structural commands are still planned.
 
 - [Run and test Florp](../README.md#develop-and-test). Use the locked Python and Node dependencies. The repository carries source and synthetic fixtures. Local projects, source drawings, databases and provider keys stay in the owner's workspace.
 - [Architecture](ARCHITECTURE.md). PlanModel revisions own structural geometry and calibration. Scene revisions own cameras, objects and finishes. Shared 3D meshes and exports derive from the saved model. Drafts and buyer-approved revisions have distinct states.

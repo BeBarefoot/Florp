@@ -780,3 +780,26 @@ test("confirmed stair landings connect both floors and resume after refresh", as
   await expect(page.getByRole("heading",{name:"Stair landing"})).toBeAttached({timeout:25_000});
   await expect(page).toHaveURL(/\/studio\/upper$/);
 });
+
+
+test("lens changes preserve the walk position across rotation and graphics modes",async({page})=>{
+  const {readFile}=await import("node:fs/promises");
+  await page.setViewportSize({width:390,height:844});
+  await page.goto("/phone/showcase/sample");
+  await openTools(page);
+  async function capture(){
+    const pending=page.waitForEvent("download");
+    await page.getByRole("button",{name:"Download view prompt"}).click();
+    const file=await (await pending).path();
+    return JSON.parse((await readFile(file!,"utf8")).trim().split("\n").at(-1)!).camera;
+  }
+  const initial=await capture();
+  await page.getByRole("button",{name:"Field of view 90 degrees"}).click();
+  const mode=page.getByRole("button",{name:"Performance mode"});
+  await mode.click();
+  await expect(mode).toHaveAttribute("aria-pressed","true");
+  await page.setViewportSize({width:844,height:390});
+  const current=await capture();
+  expect(current.horizontalFovDegrees).toBeCloseTo(90);
+  expect(current.eyeXYZ).toEqual(initial.eyeXYZ);
+});

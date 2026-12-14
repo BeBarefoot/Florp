@@ -26,7 +26,7 @@ def create_demo(api='http://127.0.0.1:8000'):
     parsed = urlsplit(api)
     if parsed.scheme != 'http' or parsed.hostname not in ('localhost', '127.0.0.1', '::1'):
         raise ValueError('Demo creation is restricted to your local Florp API')
-    with httpx.Client(base_url=api.rstrip('/'), timeout=40) as client:
+    with httpx.Client(base_url=api.rstrip('/'), timeout=40, trust_env=False) as client:
         def checked(response):
             response.raise_for_status()
             return response.json()

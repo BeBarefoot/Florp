@@ -47,12 +47,20 @@ async def lifespan(application):
     database = engine.url.database if engine.url.get_backend_name() == 'sqlite' else None
     lock = workspace_lock(database) if database and database != ':memory:' else nullcontext()
     with lock:
-        SQLModel.metadata.create_all(engine)
+        from .schema import initialize
+        initialize(engine)
         recover_restore()
+        from .extraction_jobs import process_queue
+        extraction = asyncio.create_task(process_queue())
+        application.state.extraction_worker = True
         task = asyncio.create_task(run()) if settings.render_poll_worker_enabled else None
         try:
             yield
         finally:
+            application.state.extraction_worker = False
+            extraction.cancel()
+            with suppress(asyncio.CancelledError):
+                await extraction
             if task:
                 task.cancel()
                 with suppress(asyncio.CancelledError):
@@ -81,6 +89,17 @@ def local_model_status():
             'note':'Required by Experimental wall segmentation.',
         },
     }
+
+@app.get("/health/jobs")
+def job_health():
+    """Aggregate queue state only; omit project names, files and provider receipts."""
+    from sqlalchemy import func
+    from .models import ExtractionJob, SceneRenderJob
+    with Session(engine) as session:
+        def counts(table):
+            return dict(session.exec(select(table.status, func.count()).group_by(table.status)).all())
+        return {"extraction": counts(ExtractionJob), "render": counts(SceneRenderJob)}
+
 
 @app.get('/health')
 def health():
@@ -1453,6 +1472,8 @@ app.include_router(scene_router)
 
 from .plan_review import router as review_router
 app.include_router(review_router)
+from .review_assistant import router as assistant_router
+app.include_router(assistant_router)
 
 from .design_variants import router as variants_router
 app.include_router(variants_router)

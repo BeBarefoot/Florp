@@ -28,3 +28,24 @@ def test_coverage_counts_incomplete_failed_and_scored_cases(tmp_path, monkeypatc
     assert regression["cases_scored"] == 2
     assert regression["distinct_scored_sources"] == 1
     assert [regression[key] for key in ("unavailable", "error", "below_threshold", "passed")] == [1, 1, 1, 1]
+
+
+def test_pilot_requires_evidence_and_stricter_sample(tmp_path, monkeypatch):
+    import pytest
+    import sys
+    from scripts import evaluate_release
+
+    argv = ["coverage", "--require-pilot", "--gold-root", str(tmp_path)]
+    monkeypatch.setattr(sys, "argv", argv)
+    with pytest.raises(SystemExit):
+        extraction_coverage.main()
+    argv.extend(["--release-manifest", "private.json"])
+    evidence = dict(case_count=20, passed=True, independent_groups=19, within_5_minutes_fraction=.90)
+    monkeypatch.setattr(evaluate_release, "evaluate", lambda *a, **kw: evidence)
+    with pytest.raises(SystemExit):
+        extraction_coverage.main()
+    evidence.update(independent_groups=20, within_5_minutes_fraction=.85)
+    with pytest.raises(SystemExit):
+        extraction_coverage.main()
+    evidence.update(within_5_minutes_fraction=.90)
+    extraction_coverage.main()

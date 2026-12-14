@@ -1005,3 +1005,18 @@ test("scene changes must be reviewed before a saved finish can be removed",async
   expect(saved).toMatchObject({planRevision:1,config:{roomFloorMaterials:{}}});
   expect(puts).toHaveLength(0);
 });
+
+
+test("opening advice leaves the draft untouched until a manual decision",async({page})=>{
+  const {puts}=await setup(page);
+  await page.route("**/plan/review-assistant",route=>{
+    expect(route.request().postDataJSON()).toMatchObject({opening:"maybe",consent:true});
+    return route.fulfill({json:{action:"passage"}});
+  });
+  await page.getByRole("button",{name:"Review plan (1)",exact:true}).click();
+  await page.getByText("Help me decide").click();
+  await page.getByLabel("Describe the opening").fill("No door leaf here");
+  await page.getByRole("button",{name:"Send to AI"}).click();
+  await expect(page.getByText(/Consider Open passage/)).toBeVisible();
+  expect(puts).toHaveLength(0);
+});
