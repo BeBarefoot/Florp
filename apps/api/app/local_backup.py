@@ -122,6 +122,13 @@ def restore(archive, destination):
                 raise ValueError('Backup is missing a referenced project file')
             return str(destination / 'storage' / path.relative_to(stage / 'storage'))
         rewrite_paths(stage / 'florp.db', relocated)
+        # The original workspace may already have submitted these after backup.
+        # Never authorize new external work simply by restoring an archive.
+        with sqlite3.connect(stage / 'florp.db') as conn:
+            conn.execute("PRAGMA trusted_schema=OFF")
+            if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='scenerenderjob'").fetchone():
+                conn.execute("UPDATE scenerenderjob SET status='failed', error=? WHERE status='waiting'",
+                             ("Restored pending request. Check the original workspace before generating again.",))
         (stage / 'storage').mkdir(exist_ok=True)
         destination.mkdir()  # exclusive; never claim or replace an existing directory
         try:

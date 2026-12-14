@@ -98,3 +98,16 @@ def test_missing_referenced_source_fails_backup(workspace, tmp_path):
     with pytest.raises(ValueError, match='missing'):
         create(*workspace, tmp_path / 'backup.zip')
     assert not (tmp_path / 'backup.zip').exists()
+
+
+def test_restore_does_not_dispatch_waiting_renders_twice(workspace, tmp_path):
+    database, storage = workspace
+    with sqlite3.connect(database) as db:
+        db.execute("UPDATE scenerenderjob SET status='waiting'")
+    archive = create(database, storage, tmp_path / "backup.zip")
+    result = restore(archive, tmp_path / "restored")
+    with sqlite3.connect(result / "florp.db") as db:
+        status, message = db.execute("SELECT status, error FROM scenerenderjob").fetchone()
+        assert status == "failed" and "original workspace" in message
+    with sqlite3.connect(database) as db:
+        assert db.execute("SELECT status FROM scenerenderjob").fetchone()[0] == "waiting"
