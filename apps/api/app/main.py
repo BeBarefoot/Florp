@@ -90,6 +90,17 @@ def local_model_status():
         },
     }
 
+@app.get("/health/jobs")
+def job_health():
+    """Aggregate queue state only; omit project names, files and provider receipts."""
+    from sqlalchemy import func
+    from .models import ExtractionJob, SceneRenderJob
+    with Session(engine) as session:
+        def counts(table):
+            return dict(session.exec(select(table.status, func.count()).group_by(table.status)).all())
+        return {"extraction": counts(ExtractionJob), "render": counts(SceneRenderJob)}
+
+
 @app.get('/health')
 def health():
     from .comfy import render_config

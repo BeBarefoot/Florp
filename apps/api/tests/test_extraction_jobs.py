@@ -49,3 +49,5 @@ async def test_stale_job_preserves_newer_edits(client):
         await enqueue(bid, key, 0, None)
     assert error.value.status_code == 409
     assert c.get(f"/blueprints/{bid}/plan").json()["revision"] == 1
+
+    assert c.get("/health/jobs").json() == {"extraction": {"failed": 1}, "render": {}}

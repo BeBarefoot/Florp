@@ -87,6 +87,15 @@ For plans with printed centimetre dimensions, optional local Tesseract can sugge
 
 For two levels, upload both files to the same project and choose **Identify floors, garden and stairs**. Confirm the suggested order and outlines, then **Save floor pair**. Each floor has its own calibrated editor and walkthrough. Select a stair to set **Up**, **Down**, or **Both** and check its rise. Stairs are rendered relative to the current floor. Open the other floor to tour it.
 
+## Local upgrades and recovery
+
+Before upgrading an existing installation, stop Florp and make the offline backup described below. Startup checks the SQLite schema under the workspace lock. For incompatible tables, keep the original database and restore the backup to a separate folder using the matching app version.
+
+- Phone and editor extraction requests with progress IDs are queued locally. Leave Florp running; reopening the same floor can join pending work. Interrupted jobs resume on startup, and newer edits block stale results.
+- Open tour tools to choose a 70°, 90°, 100° or 120° lens. Performance mode lowers interactive resolution and disables shadows. Saved captures retain the renderer frame.
+- In Review plan, **Help me decide** sends your description and opening type to the configured LLM only after **Send to AI**. Set LLM_API_KEY, LLM_BASE_URL and LLM_MODEL in the API environment for a compatible chat completions provider. No image or project ID is included in that provider request. Choose the final action manually.
+- Check `http://localhost:8000/health/jobs` for aggregate job counts. The API logs extraction durations in milliseconds. A waiting render has not yet been claimed. For an interrupted submission, check the provider before generating again. Restored backups disable waiting renders to avoid duplicates.
+
 ## Image generation
 
 [Set up local ComfyUI](docs/LOCAL_COMFY.md) to generate on your Mac without cloud credits. Install the SDXL checkpoint and depth ControlNet described in the guide, set `IMAGE_PROVIDER=local-comfy` in `apps/api/.env`, and keep ComfyUI running. **Render area** lets you target a visible object and preserves the surrounding pixels in the captured view.

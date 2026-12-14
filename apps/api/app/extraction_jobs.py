@@ -1,6 +1,7 @@
 """Single local consumer. Revision checks protect edits across restart."""
 import asyncio
 import logging
+from time import perf_counter
 from uuid import UUID
 
 from fastapi import HTTPException
@@ -65,8 +66,11 @@ async def process_one():
         jid, bid, expected, options = job.id, job.blueprint_id, job.expected_revision, job.options
         job.status = "running"
         session.commit()
+    started = perf_counter()
     try:
         await tracked_extract(bid, expected, Extract.model_validate(options), UUID(jid), jid)
+        logging.getLogger("uvicorn.error").info(
+            "Extraction finished job=%s elapsed_ms=%d", jid, (perf_counter()-started)*1000)
         return True
     except HTTPException as exc:
         if asyncio.current_task().cancelling():
@@ -74,6 +78,8 @@ async def process_one():
         code, error = exc.status_code, str(exc.detail)[:600]
     except Exception:
         code, error = 500, "Could not finish extraction. Saved edits are unchanged."
+    logging.getLogger("uvicorn.error").warning(
+        "Extraction failed job=%s code=%d elapsed_ms=%d", jid, code, (perf_counter()-started)*1000)
     with Session(get_engine()) as session:
         job = session.get(ExtractionJob, jid)
         if job and job.status == "running":
