@@ -47,7 +47,8 @@ async def lifespan(application):
     database = engine.url.database if engine.url.get_backend_name() == 'sqlite' else None
     lock = workspace_lock(database) if database and database != ':memory:' else nullcontext()
     with lock:
-        SQLModel.metadata.create_all(engine)
+        from .schema import initialize
+        initialize(engine)
         recover_restore()
         task = asyncio.create_task(run()) if settings.render_poll_worker_enabled else None
         try:
