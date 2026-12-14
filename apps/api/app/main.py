@@ -1461,6 +1461,8 @@ app.include_router(scene_router)
 
 from .plan_review import router as review_router
 app.include_router(review_router)
+from .review_assistant import router as assistant_router
+app.include_router(assistant_router)
 
 from .design_variants import router as variants_router
 app.include_router(variants_router)

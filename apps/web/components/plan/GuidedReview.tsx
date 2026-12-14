@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { request } from "../../lib/api";
 import { nodeMap, openingEnds } from "../../lib/plan/derive";
 import type { PlanModel, Pt } from "../../lib/plan/model";
 import { addWall, decideOpening, dismissFinding, patchOpening } from "../../lib/plan/ops";
@@ -77,6 +78,8 @@ export default function GuidedReview({ model, imageUrl, edit, addDoor, attachOpe
         {span}
       </svg></figure>
     </div>
+    {opening?.hostWallId&&model.revision>0&&<OpeningAdvice key={JSON.stringify([opening,model.revision])}
+      plan={model} id={opening.id} kind={opening.kind}/>}
     <div className="guided-actions">
       {opening ? <>
         <button className="fe-primary" disabled={!opening.hostWallId} onClick={() => confirm(false)}>
@@ -98,4 +101,38 @@ export default function GuidedReview({ model, imageUrl, edit, addDoor, attachOpe
       <button onClick={addDoor}>Mark a missing door</button>
     </div>
   </section>;
+}
+
+
+function OpeningAdvice({plan,id,kind}:{plan:PlanModel;id:string;kind:string}){
+  const [description,setDescription]=useState("");
+  const [advice,setAdvice]=useState("");
+  const [busy,setBusy]=useState(false);
+  async function ask(){
+    setBusy(true);
+    setAdvice("");
+    try{
+      const result=await request<{action:"confirm"|"passage"|"reject"|"clarify"}>(
+        `/blueprints/${encodeURIComponent(plan.id)}/plan/review-assistant`,
+        {method:"POST",headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({revision:plan.revision,opening:id,observation:description.trim(),consent:true})});
+      setAdvice({
+        confirm:`Your description matches a ${kind}. Confirm it below if the drawing agrees.`,
+        passage:"Consider Open passage if there is no door leaf.",
+        reject:"Consider Solid wall if the line continues across the proposed opening.",
+        clarify:"Check whether there is a gap, a door swing or glass. Skip if unsure."
+      }[result.action]);
+    }catch(error){setAdvice(error instanceof Error?error.message:"Suggestion unavailable.");}
+    finally{setBusy(false);}
+  }
+  return <details style={{marginBlock:12}}>
+    <summary>Help me decide</summary>
+    <p>Describe what you see. Only your description and the proposed opening type go to the AI provider. Charges may apply.</p>
+    <div className="guided-actions">
+      <input aria-label="Describe the opening" dir="auto" placeholder="I see a gap with no swing" maxLength={400}
+        disabled={busy} value={description} onChange={e=>{setDescription(e.target.value);setAdvice("");}}/>
+      <button disabled={busy||!description.trim()} onClick={ask}>{busy?"Checking…":"Send to AI"}</button>
+    </div>
+    <p role="status">{advice}</p>
+  </details>;
 }
