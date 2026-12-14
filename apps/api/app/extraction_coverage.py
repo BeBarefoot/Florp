@@ -77,10 +77,22 @@ def main():
     parser.add_argument("--gold-root", type=Path, default=GOLD, help="Private corrected-plan snapshots")
     parser.add_argument("--release-manifest", type=Path, help="Frozen independently reviewed corpus")
     parser.add_argument("--output", type=Path, help="Private per-case JSON report")
+    parser.add_argument("--require-pilot", action="store_true",
+                        help="Require 20 independent held-out projects and 90% within five minutes")
     args = parser.parse_args()
     report = coverage(args.gold_root, args.release_manifest)
     regression = report["corrected_plan_regressions"]
     held_out = report["held_out_release"]
+    if args.require_pilot:
+        reasons = []
+        if held_out["status"] != "passed":
+            reasons.append("held-out evaluation did not pass")
+        if held_out.get("independent_groups", 0) < 20:
+            reasons.append("fewer than 20 independent projects")
+        if held_out.get("within_5_minutes_fraction", 0) < .9:
+            reasons.append("fewer than 90% corrected within five minutes")
+        report["pilot"] = {"passed": not reasons, "reasons": reasons}
+        print("Pilot evidence: " + ("; ".join(reasons) if reasons else "passed"))
     if args.output:
         args.output.write_text(json.dumps(report, indent=2) + "\n")
     print(f"Real-plan regressions scored: {regression['cases_scored']} / {regression['cases_discovered']} cases "
@@ -92,6 +104,8 @@ def main():
     print(f"Held-out release: {held_out['status'].replace('_', ' ')} ({held_out['case_count']} cases).")
     if not held_out["case_count"]:
         print("No held-out accuracy evidence from this run.")
+    if args.require_pilot and reasons:
+        raise SystemExit(1)
     if regression["below_threshold"] or regression["unavailable"] or regression["error"] or (
         args.release_manifest and held_out["status"] != "passed"
     ):
