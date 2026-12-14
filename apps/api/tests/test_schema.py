@@ -29,3 +29,18 @@ def test_unknown_schema_is_left_alone():
     with pytest.raises(RuntimeError, match="Incompatible"):
         initialize(engine)
     assert inspect(engine).get_table_names() == ["project"]
+
+
+def test_dataset_workspace_and_previous_version_upgrade():
+    engine = create_engine("sqlite://")
+    with engine.begin() as conn:
+        conn.exec_driver_sql("CREATE TABLE revisions (case_id TEXT, revision INTEGER, payload TEXT)")
+        conn.exec_driver_sql("INSERT INTO revisions VALUES ('example', 1, 'saved')")
+    initialize(engine)
+    with engine.begin() as conn:
+        conn.exec_driver_sql("DROP TABLE extractionjob")
+        conn.exec_driver_sql("UPDATE alembic_version SET version_num='florp_002'")
+    initialize(engine)
+    assert inspect(engine).has_table("extractionjob")
+    with engine.connect() as conn:
+        assert conn.exec_driver_sql("SELECT payload FROM revisions").scalar() == "saved"

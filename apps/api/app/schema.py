@@ -27,6 +27,12 @@ def initialize(engine):
         inspector = inspect(conn)
         existing = set(inspector.get_table_names()) - {"alembic_version"}
         tables = SQLModel.metadata.tables
+        # Dataset workspace owns this additional table via the raw SQLite handle.
+        if "revisions" in existing:
+            columns = {c["name"] for c in inspector.get_columns("revisions")}
+            if columns != {"case_id", "revision", "payload"}:
+                raise RuntimeError("Incompatible dataset revisions table; check the workspace backup.")
+            existing.remove("revisions")
         if existing - tables.keys():
             raise RuntimeError("Unknown workspace tables; check the database path before upgrading.")
         for name in existing:
