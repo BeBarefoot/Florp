@@ -28,8 +28,7 @@ WORKER_BUDGET_S = 120
 EXTRACTION_VERSION = 7
 
 
-# The local API runs in one process. Progress is scoped to the active request
-# and discarded when it ends. The revision response is the completion signal.
+# Stage details are transient. The queue persists job state and the final revision.
 _active_extractions: dict[tuple[str, UUID], dict] = {}
 _progress: ContextVar[dict | None] = ContextVar("extraction_progress", default=None)
 
