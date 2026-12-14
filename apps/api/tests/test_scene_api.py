@@ -143,8 +143,9 @@ def test_room_finish_survives_wall_segment_split_and_can_be_reassigned_after_roo
     assert c.get(path + "/scene").json()["config"]["roomFloorMaterials"] == {ids[0]: tile}
 
 
+@pytest.mark.parametrize("defer", [True, False])
 @pytest.mark.parametrize('provider', ['fal', 'comfy', 'local-comfy', 'masked-local'])
-def test_scene_render_is_revisioned_and_does_not_resubmit(client, monkeypatch, tmp_path, provider):
+def test_scene_render_is_revisioned_and_does_not_resubmit(client, monkeypatch, tmp_path, provider, defer):
     masked = provider == 'masked-local'
     if masked:
         provider = 'local-comfy'
@@ -208,9 +209,20 @@ def test_scene_render_is_revisioned_and_does_not_resubmit(client, monkeypatch, t
         mask_bytes = io.BytesIO()
         ids.save(mask_bytes, format="PNG")
         payload["mask"] = base64.b64encode(mask_bytes.getvalue()).decode()
-    response = c.post(path + "/renders", json=payload)
-    assert response.status_code == 200, response.text
-    job = response.json()
+    if defer:
+        import asyncio
+        from app.render_worker import dispatch_once
+
+        response = c.post(path + "/renders", json=payload, headers={"Prefer": "respond-async"})
+        assert response.status_code == 202
+        assert response.json()["status"] == "waiting" and not calls
+        assert c.post(path + "/renders", json=payload).json() == response.json()
+        job = asyncio.run(dispatch_once())
+        assert asyncio.run(dispatch_once()) is None
+    else:
+        response = c.post(path + "/renders", json=payload)
+        assert response.status_code == 200, response.text
+        job = response.json()
     assert job["status"] == "queued"
     assert c.post(path + "/renders", json=payload).json() == job
     # Retrying identical inputs with different JSON key order/whitespace is still one job.

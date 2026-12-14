@@ -27,7 +27,7 @@ type Mode = "camera" | "aim" | "sight" | "object" | "move" | "move-view" | "zone
 type CaptureFn = (v: View, s: number, f: Frame, key: string) => Capture;
 const initialFrame: Frame = { width:1024,height:768,configured:false,model:"",provider:"fal" };
 const initial: Saved = {revision:0,planRevision:null,config:{views:[],objects:[],style:""}};
-const active = (j: Job) => ["submitting","queued","running"].includes(j.status);
+const active = (j: Job) => ["waiting","submitting","queued","running"].includes(j.status);
 const json = (method: string, body: unknown) => ({method,headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
 const wrap = (angle:number) => ((angle+180)%360+360)%360-180;
 const points = (poly:Pt[]) => poly.map(p=>`${p.x},${p.y}`).join(" ");
@@ -380,9 +380,10 @@ export default function Plan3D({model:m, phone=false, dirty=false, designerOpen=
       if(target && !scene.objects.some((o,i)=>o.id===target && visibleIn(currentShot,1000+i)))throw new Error("Choose an object visible in this view.");
       const signature=JSON.stringify([target,currentShot.fingerprint,submittedPrompt,variant,r.revision]);
       if(submitRetry.current?.signature!==signature)submitRetry.current={signature,key:newUuid()};
-      const job=await request<Job>(path+"/renders",json("POST",{requestKey:submitRetry.current.key,
+      const submission=json("POST",{requestKey:submitRetry.current.key,
         ...(target?{targetObjectId:target}:{}),sceneRevision:r.revision,viewId:view.id,name:variant.trim()||view.name,prompt:submittedPrompt,confirmed:true,
-        depth:currentShot.depth.split(",")[1],mask:currentShot.mask.split(",")[1],preview:currentShot.preview.split(",")[1]}));
+        depth:currentShot.depth.split(",")[1],mask:currentShot.mask.split(",")[1],preview:currentShot.preview.split(",")[1]});
+      const job=await request<Job>(path+"/renders",{...submission,headers:{...submission.headers,Prefer:"respond-async"}});
       submitRetry.current=null;setAuthorized(false);
       setJobs(all=>[job,...all.filter(j=>j.id!==job.id)]);setSelectedJob(job.id);
     }catch(e){setMessage(String(e));}

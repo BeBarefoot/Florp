@@ -12,7 +12,7 @@ from typing import Literal
 import numpy as np
 from PIL import Image
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from pydantic.alias_generators import to_camel
 from sqlalchemy import update
@@ -404,18 +404,47 @@ async def submit(bid: str, request: Request):
                            ("control.png", control.getvalue())):
             (folder / name).write_bytes(data)
         (folder / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
-        if manifest['provider'] == 'local-comfy':
-            result = await local_comfy.generate(control.getvalue(), body.prompt, request_key=job_id,
-                                                **({"preview_png": source_png} if edit else {}))
-        elif manifest['provider'] == 'comfy':
-            result = await comfy.generate(control.getvalue(), body.prompt, request_key=job_id)
+        if source_png is not None:
+            (folder / "edit-source.png").write_bytes(source_png)
+        if settings.render_poll_worker_enabled and request.headers.get("prefer") == "respond-async":
+            with Session(get_engine()) as session:
+                saved = session.get(SceneRenderJob, job_id)
+                saved.status = "waiting"
+                session.commit()
+                return JSONResponse(public(saved), status_code=202)
+    except Exception as exc:
+        return finish_submission(job_id, None, providers.render_error(exc))
+    return await dispatch(bid, job_id)
+
+
+async def dispatch(bid, job_id):
+    """Called only by the original submitter or the winner of the waiting claim."""
+    folder = directory(bid, job_id)
+    try:
+        manifest = json.loads((folder / "manifest.json").read_text())
+        config = comfy.render_config()
+        if (config["provider"] != manifest["provider"] or config["model"] != manifest["model"]
+                or any(config.get(k) != v for k, v in manifest["localModelSettings"].items())):
+            return finish_submission(job_id, None, "Renderer settings changed. Review before generating again.")
+        control = (folder / "control.png").read_bytes()
+        prompt = manifest["prompt"]
+        if manifest["provider"] == "local-comfy":
+            extra = {"preview_png": (folder / "edit-source.png").read_bytes()} if manifest["selectedObjectEdit"] else {}
+            result = await local_comfy.generate(control, prompt, request_key=job_id, **extra)
+        elif manifest["provider"] == "comfy":
+            result = await comfy.generate(control, prompt, request_key=job_id)
         else:
-            result = await providers.generate_image(control.getvalue(), body.prompt, model=manifest["model"])
+            result = await providers.generate_image(control, prompt, model=manifest["model"])
+        error = None
     except Exception as exc:
         # Submission may have reached the provider even when its response was lost.
         # Never automatically resubmit a potentially billable request.
         result = None
         error = providers.render_error(exc)
+    return finish_submission(job_id, result, error)
+
+
+def finish_submission(job_id, result, error):
     with Session(get_engine()) as s:
         if result:
             provider_job_id, status_url, response_url = result
