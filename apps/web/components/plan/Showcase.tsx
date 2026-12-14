@@ -164,6 +164,7 @@ export default function Showcase({plan,scene,title,edit,levelAction,stairs,house
   const [houseScope,setHouseScope]=useState<"house"|"floor">("house");
   const placementInHouse = useMemo(()=>house&&housePlacement(house),[house]);
   const [pinNotice,setPinNotice]=useState("");
+  const [performanceMode,setPerformanceMode]=useState(false);
   const [freeView,setFreeView]=useState<View|null>(null);
   const [adding,setAdding]=useState(false);
   const [saving,setSaving]=useState(false);
@@ -619,7 +620,7 @@ export default function Showcase({plan,scene,title,edit,levelAction,stairs,house
       }
     }}>
     <h1 className="show-current-view">{view?.name??(wholeHouse?"Whole house overview":"Dollhouse view")}</h1>
-    <div ref={stage} className="show-stage"><Canvas shadows frameloop="demand" dpr={[1,1.6]} camera={{near:.005,far:2000}} fallback={<p>Enable WebGL to view this tour.</p>}>
+    <div ref={stage} className="show-stage"><Canvas shadows={!performanceMode} frameloop="demand" dpr={performanceMode?1:[1,1.6]} camera={{near:.005,far:2000}} fallback={<p>Enable WebGL to view this tour.</p>}>
       <color attach="background" args={[view?"#d4e3e9":"#d8d9cb"]}/>
       {wholeHouse&&house&&placementInHouse ? <HouseModel house={house} placement={placementInHouse}/> : <>
       <SceneMesh m={plan} objects={editableObjects}
@@ -781,6 +782,15 @@ export default function Showcase({plan,scene,title,edit,levelAction,stairs,house
             <Armchair/>Detected preview
           </button>}
           {!wholeHouse&&!sample&&<button disabled={saving} onClick={openFurnish}><Armchair/>Furnish</button>}
+          <button aria-pressed={performanceMode} onClick={()=>setPerformanceMode(value=>!value)}>
+            Performance mode
+          </button>
+          {view&&!rendered&&[70,90,100,120].map(degrees=>
+            <button key={degrees} aria-label={`Field of view ${degrees} degrees`} onClick={()=>{
+              const current=pose.current?.id===view.id?pose.current:view;
+              setPlaying(false);
+              setFreeView({...current,id:"free-walk",horizontalFov:degrees});
+            }}>{degrees}°</button>)}
           {views.map((v,i)=><button key={v.id} aria-pressed={view===v} onClick={()=>select(i)}><MapPin/>{v.name}</button>)}
           {view&&renders[view.id]&&<button aria-pressed={rendered} onClick={()=>{setPlaying(false);setRendered(!rendered);}}>
             {rendered?<Box/>:<ImageIcon/>}{rendered?"Return to 3D":"Show saved design"}
