@@ -150,3 +150,40 @@ def test_capped_return_recovers_an_omitted_wall_but_respects_a_window(monkeypatc
                          "offsetPx": 30, "widthPx": 20, "status": "confirmed"}]
     with_window = PlanModel.model_validate(data)
     assert restore_returns(with_window, candidates) == with_window
+
+
+def test_bathroom_beside_stairs_closes_without_shifting_door(monkeypatch):
+    model, image = scene(monkeypatch)
+    data = model.dump()
+    data["openings"] = [{"id": "entry", "kind": "door", "hostWallId": "0",
+                         "offsetPx": 8, "widthPx": 18, "status": "confirmed"}]
+    fixed = close_source_joints(PlanModel.model_validate(data), image)
+    nodes = {n.id: n for n in fixed.nodes}
+    divider = next(w for w in fixed.walls if w.id == "4")
+    assert sorted(nodes[k].y for k in (divider.a, divider.b)) == [10, 90]
+    door, = fixed.openings
+    host = next(w for w in fixed.walls if w.id == door.host_wall_id)
+    assert nodes[host.a].x + door.offset_px == 18
+    assert door.width_px == 18
+
+
+def test_yard_dimension_dash_and_car_mark_do_not_delete_manual_partition(monkeypatch):
+    from app.detached_walls import prune_detached_photo_walls
+
+    model, _ = scene(monkeypatch)
+    data = model.dump()
+    data["walls"][-1]["source"] = "user"
+    for i, (x, y) in enumerate([(160, 150), (180, 150), (230, 200), (230, 220), (250, 200)]):
+        data["nodes"].append(dict(id=f"n{i}", x=x, y=y))
+    for i, (a, b) in enumerate([(0, 1), (2, 3), (2, 4)]):
+        data["walls"].append(dict(id=f"mark{i}", a=f"n{a}", b=f"n{b}", thicknessPx=5))
+    from types import SimpleNamespace
+
+    draft = PlanModel.model_validate(data)
+    assert prune_detached_photo_walls(draft, [])[1] == 0
+    trace = SimpleNamespace(kind="wall", id="top", start=model.nodes[0], end=model.nodes[1],
+                            thickness_px=8, boundary_supported=True)
+    fixed, count = prune_detached_photo_walls(draft, [trace])
+    assert count == 3
+    assert {w.id for w in fixed.walls} == {w.id for w in model.walls}
+    assert fixed.nodes == model.nodes
