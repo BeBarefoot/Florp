@@ -50,10 +50,17 @@ async def lifespan(application):
         from .schema import initialize
         initialize(engine)
         recover_restore()
+        from .extraction_jobs import process_queue
+        extraction = asyncio.create_task(process_queue())
+        application.state.extraction_worker = True
         task = asyncio.create_task(run()) if settings.render_poll_worker_enabled else None
         try:
             yield
         finally:
+            application.state.extraction_worker = False
+            extraction.cancel()
+            with suppress(asyncio.CancelledError):
+                await extraction
             if task:
                 task.cancel()
                 with suppress(asyncio.CancelledError):

@@ -275,6 +275,14 @@ class Extract(BaseModel):
 
 @router.post("/blueprints/{bid}/plan/extract")
 async def extract(bid: str, expected_revision: int = 0, body: Extract | None = None, progress_id: Annotated[UUID | None, Header(alias="X-Florp-Progress-Id")] = None):
+    from .extraction_jobs import enqueue
+    from .main import app
+    if progress_id and getattr(app.state, "extraction_worker", False):
+        return await enqueue(bid, progress_id, expected_revision, body)
+    return await tracked_extract(bid, expected_revision, body, progress_id)
+
+
+async def tracked_extract(bid, expected_revision, body, progress_id, job_id=None):
     if progress_id is None:
         return await extract_revision(bid, expected_revision, body)
     key = (bid, progress_id)
@@ -284,7 +292,7 @@ async def extract(bid: str, expected_revision: int = 0, body: Extract | None = N
     _active_extractions[key] = progress
     token = _progress.set(progress)
     try:
-        return await extract_revision(bid, expected_revision, body)
+        return await extract_revision(bid, expected_revision, body, job_id)
     finally:
         _progress.reset(token)
         _active_extractions.pop(key, None)
@@ -295,7 +303,7 @@ async def extraction_progress(bid: str, progress_id: UUID):
     return _active_extractions.get((bid, progress_id))
 
 
-async def extract_revision(bid: str, expected_revision: int, body: Extract | None):
+async def extract_revision(bid: str, expected_revision: int, body: Extract | None, job_id=None):
     with Session(get_engine()) as s:
         bp = blueprint(s, bid)
         row = latest(s, bid)
@@ -338,6 +346,11 @@ async def extract_revision(bid: str, expected_revision: int, body: Extract | Non
             raise HTTPException(
                 409, "Plan changed during extraction; saved edits retained"
             )
+        if job_id:
+            from .models import ExtractionJob
+            job = s.get(ExtractionJob, job_id)
+            job.status = "complete"
+            s.add(job)  # committed atomically with the new plan revision
         return store(s, bid, model, expected_revision + 1)
 
 

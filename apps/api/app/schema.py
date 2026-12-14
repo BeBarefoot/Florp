@@ -7,7 +7,8 @@ from sqlmodel import SQLModel
 from . import models  # noqa: F401 - register SQLModel tables
 
 BASE = "florp_001"
-HEAD = "florp_002"
+RENDER_INDEX = "florp_002"
+HEAD = "florp_003"
 
 
 def initialize(engine):
@@ -19,7 +20,7 @@ def initialize(engine):
             conn.exec_driver_sql("BEGIN IMMEDIATE")
         context = MigrationContext.configure(conn)
         version = context.get_current_revision()
-        if version not in (None, BASE, HEAD):
+        if version not in (None, BASE, RENDER_INDEX, HEAD):
             raise RuntimeError("Unknown Florp schema version; use a compatible app or restore a backup.")
         if version == HEAD:
             return
@@ -37,5 +38,6 @@ def initialize(engine):
             conn.execute(text("CREATE TABLE IF NOT EXISTS alembic_version "
                               "(version_num VARCHAR(32) PRIMARY KEY NOT NULL)"))
             conn.execute(text("INSERT INTO alembic_version VALUES (:v)"), {"v": BASE})
-        Operations(context).create_index("ix_render_recovery", "scenerenderjob", ["status", "id"])
+        if version != RENDER_INDEX:
+            Operations(context).create_index("ix_render_recovery", "scenerenderjob", ["status", "id"])
         conn.execute(text("UPDATE alembic_version SET version_num=:v"), {"v": HEAD})

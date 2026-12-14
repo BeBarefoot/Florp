@@ -179,3 +179,14 @@ class DesignVariant(SQLModel, table=True):
     plan_revision: int
     scene_revision: int
     metrics: dict = Field(default_factory=dict, sa_type=JSON)
+
+
+class ExtractionJob(SQLModel, table=True):
+    id: str = Field(primary_key=True)
+    blueprint_id: str = Field(index=True, foreign_key="blueprint.id")
+    expected_revision: int
+    options: dict = Field(sa_type=JSON)
+    status: str = Field(default="waiting", index=True)
+    error: str | None = None
+    code: int = 0
+    created_at: datetime = Field(default_factory=now)
