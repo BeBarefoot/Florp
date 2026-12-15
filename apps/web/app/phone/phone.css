@@ -221,3 +221,12 @@
 .style-presets button[aria-pressed=true] {outline:2px solid var(--pine);outline-offset:-2px}
 .style-swatches {display:flex;gap:3px}
 .style-swatches i {display:block;width:15px;height:15px;border-radius:50%;border:1px solid #0002}
+
+.tour-lighting {
+  display:grid;align-content:center;gap:3px;padding:0 8px;
+  color:var(--pine);font:600 11px/1.2 system-ui,sans-serif;
+}
+.tour-lighting select {
+  min-height:34px;padding:3px 6px;border-radius:8px;border:1px solid currentColor;
+  background:var(--surface);color:inherit;font-size:14px;
+}

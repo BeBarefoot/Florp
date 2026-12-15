@@ -15,6 +15,7 @@ import {downloadPrompt,renderPrompt} from "../../lib/plan/renderPrompt";
 import {homePresets, presetFloor, type HomePreset} from "../../lib/plan/homePresets";
 import {WalkthroughObjects, ObjectHighlight, SelectionBox, WallHighlight, WalkTargetAnchor, targetKey, type WalkTarget} from "./WalkthroughObjects";
 import {WalkthroughEditMenu,type WalkEditor} from "./WalkthroughEditMenu";
+import {tourLighting, type TourLighting} from "../../lib/plan/tourLighting";
 import {SceneMesh} from "./SceneMesh";
 import {metersPerPixel,openingEnds,scaleCheck} from "../../lib/plan/derive";
 import {doorLeaves} from "../../lib/plan/doorLeaves";
@@ -89,13 +90,13 @@ function OverviewCamera({plan,house}:{plan:PlanModel;house?:ReturnType<typeof ho
     <OrbitNavigation target={target} zoomToCursor rotateSpeed={.65} minDistance={.65} minPolarAngle={.08} maxPolarAngle={Math.PI*.47}/></>;
 }
 
-function HouseModel({house, placement}: {house: HouseOverview; placement: ReturnType<typeof housePlacement>}) {
+function HouseModel({house, placement, lighting}: {lighting:TourLighting;house: HouseOverview; placement: ReturnType<typeof housePlacement>}) {
   function level({plan,scene}:HouseOverview["ground"], ground:boolean) {
     const detections=visibleDetections(detectedPreviewItems(plan,metersPerPixel(plan)!),scene.objects,metersPerPixel(plan)!,
       scene.dismissedFixtureIds??[]);
     return <SceneMesh m={plan} objects={scene.objects} detectedObjects={detections} closedDoorIds={scene.closedDoorIds}
       floorStyle={scene} wallFinishes={scene.wallFinishes} windowFinishes={scene.windowFinishes}
-      designPreset={scene.designPreset} cutaway presentation lights={ground} showYard={ground}/>;
+      designPreset={scene.designPreset} cutaway presentation lighting={lighting} lights={ground} showYard={ground}/>;
   }
   const {center, rotation, horizontalScale, upperCenter}=placement;
   return <>
@@ -164,6 +165,7 @@ export default function Showcase({plan,scene,title,edit,levelAction,stairs,house
   const [houseScope,setHouseScope]=useState<"house"|"floor">("house");
   const placementInHouse = useMemo(()=>house&&housePlacement(house),[house]);
   const [pinNotice,setPinNotice]=useState("");
+  const [lighting,setLighting]=useState<TourLighting>("daylight");
   const [performanceMode,setPerformanceMode]=useState(false);
   const [freeView,setFreeView]=useState<View|null>(null);
   const [adding,setAdding]=useState(false);
@@ -621,13 +623,13 @@ export default function Showcase({plan,scene,title,edit,levelAction,stairs,house
     }}>
     <h1 className="show-current-view">{view?.name??(wholeHouse?"Whole house overview":"Dollhouse view")}</h1>
     <div ref={stage} className="show-stage"><Canvas shadows={!performanceMode} frameloop="demand" dpr={performanceMode?1:[1,1.6]} camera={{near:.005,far:2000}} fallback={<p>Enable WebGL to view this tour.</p>}>
-      <color attach="background" args={[view?"#d4e3e9":"#d8d9cb"]}/>
-      {wholeHouse&&house&&placementInHouse ? <HouseModel house={house} placement={placementInHouse}/> : <>
+      <color attach="background" args={[view?tourLighting[lighting].sky:"#d8d9cb"]}/>
+      {wholeHouse&&house&&placementInHouse ? <HouseModel lighting={lighting} house={house} placement={placementInHouse}/> : <>
       <SceneMesh m={plan} objects={editableObjects}
         detectedObjects={showDetections?suggestions.filter(item=>item.id!==dragPreview?.id):undefined}
         closedDoorIds={tourScene.closedDoorIds} floorStyle={styledScene}
         wallFinishes={tourScene.wallFinishes} windowFinishes={tourScene.windowFinishes} designPreset={designPreset}
-        presentation cutaway={!view} walkGround={!!view&&!sample}/>
+        presentation lighting={lighting} cutaway={!view} walkGround={!!view&&!sample}/>
       {canSelect&&<WalkthroughObjects onHover={next=>setPointed(current=>targetKey(current)===targetKey(next)?current:next)}
         onTap={chooseTarget}/>}
       {!desktop&&editor&&target&&<WalkTargetAnchor key={targetKey(target)} target={target} element={menu}/>}
@@ -782,6 +784,12 @@ export default function Showcase({plan,scene,title,edit,levelAction,stairs,house
             <Armchair/>Detected preview
           </button>}
           {!wholeHouse&&!sample&&<button disabled={saving} onClick={openFurnish}><Armchair/>Furnish</button>}
+          {!rendered&&<label className="tour-lighting">Lighting
+            <select value={lighting} onChange={e=>setLighting(e.target.value as TourLighting)}>
+              {Object.entries(tourLighting).map(([id,light])=>
+                <option key={id} value={id}>{light.label}</option>)}
+            </select>
+          </label>}
           <button aria-pressed={performanceMode} onClick={()=>setPerformanceMode(value=>!value)}>
             Performance mode
           </button>
@@ -814,7 +822,7 @@ export default function Showcase({plan,scene,title,edit,levelAction,stairs,house
           {view&&!rendered&&viewport?.viewId===view.id&&<>
             <button onClick={()=>{
               setPlaying(false);
-              if(pose.current?.id===view.id)downloadPrompt(renderPrompt(plan,styledScene,pose.current,viewport,[],approximate));
+              if(pose.current?.id===view.id)downloadPrompt(renderPrompt(plan,styledScene,pose.current,viewport,[`Lighting: ${tourLighting[lighting].description}.`],approximate));
             }}><FileDown/>Download view prompt</button>
             <button onClick={()=>{
               setPlaying(false);
