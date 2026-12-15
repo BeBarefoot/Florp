@@ -6,6 +6,7 @@ import {withDerived,metersPerPixel,wallFootprint,inset} from '../lib/plan/derive
 import {wallPieces} from '../lib/plan/mesh';
 import {moveNode,deleteWall,addWall} from '../lib/plan/ops';
 import {connectedWallFace} from '../lib/plan/wallFaces';
+import {windowLightMaps} from "../lib/plan/windowLight";
 import {samplePlan} from '../lib/plan/showcaseSample';
 import {housePlacement} from '../lib/plan/houseOverview';
 import {sceneReview} from "../lib/plan/sceneReview";
@@ -167,4 +168,20 @@ test("floor contacts rotate with measured furniture and skip suspended items",()
  expect(points.getZ(0)).toBeCloseTo(4-bed.width/2-.12);
  expect(points.getX(4)-points.getX(0)).toBeCloseTo(3);
  geometry.dispose();
+});
+
+
+test("window bounce stays in the host room and fades away from the opening",()=>{
+ const opening=samplePlan.openings[0];
+ const plan={...samplePlan,openings:[opening]};
+ const maps=windowLightMaps(plan,.01,"daylight");
+ expect([...maps.keys()]).toEqual(["living"]);
+ const map=maps.get("living")!;
+ const red=(x:number,y:number)=>map.image.data[4*(64*y+x)];
+ expect(red(45,62)).toBeGreaterThan(red(45,32));
+ expect(red(45,62)).toBeGreaterThan(red(1,62));
+ expect(map.repeat.x).toBeCloseTo(1/6.4);
+ map.dispose();
+ expect(windowLightMaps({...plan,openings:[{...opening,status:"proposed"}]},.01,"morning").size).toBe(0);
+ expect(windowLightMaps({...plan,walls:plan.walls.map(w=>({...w,exterior:false}))},.01,"morning").size).toBe(0);
 });

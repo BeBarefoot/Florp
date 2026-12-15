@@ -14,6 +14,7 @@ import {stairCutouts, stairHeadroom} from "../../lib/plan/stairLevels";
 import { makeWindows } from "../../lib/plan/windowFrames";
 import { savedPose } from "../../lib/plan/camera";
 import { floorFinishes, type Capture, type Frame, type Item, type Scene, type View } from "../../lib/plan/scene";
+import {windowLightMaps} from "../../lib/plan/windowLight";
 import {tourLighting, type TourLighting} from "../../lib/plan/tourLighting";
 import {homePresets, presetFloor, type HomePreset} from "../../lib/plan/homePresets";
 import { furnitureContacts } from "../../lib/plan/furnitureContacts";
@@ -60,13 +61,19 @@ function useFloorPhotos(kind:PhotoFloor, enabled: boolean) {
   return photos;
 }
 
-function useMaterialEnvironment(enabled: boolean) {
+function useMaterialEnvironment(enabled: boolean, lighting:TourLighting) {
   const renderer = useThree(state=>state.gl);
   const [texture, setTexture] = useState<T.Texture | null>(null);
   useEffect(()=>{
     if (!enabled) return;
     const generator = new T.PMREMGenerator(renderer);
     const room = new RoomEnvironment();
+    // Match highlights on glazing, polished metal and stone to the tour sky.
+    const sky=new T.Color(tourLighting[lighting].sky);
+    room.traverse(part=>{
+      if(part instanceof T.Mesh && part.material instanceof T.MeshBasicMaterial)
+        part.material.color.multiply(sky);
+    });
     const environment = generator.fromScene(room, .045);
     generator.dispose();
     room.dispose();
@@ -75,7 +82,7 @@ function useMaterialEnvironment(enabled: boolean) {
       setTexture(null);
       environment.dispose();
     };
-  },[renderer,enabled]);
+  },[renderer,enabled,lighting]);
   return texture;
 }
 
@@ -255,9 +262,12 @@ export function SceneMesh({m, objects, detectedObjects = [], closedDoorIds, floo
     normalMap?.dispose();
     roughnessMap?.dispose();
   }),[floors]);
+  const bounce=useMemo(()=>presentation&&detail?windowLightMaps(m,scale,lighting):null,
+    [presentation,detail,m,scale,lighting]);
+  useEffect(()=>()=>bounce?.forEach(map=>map.dispose()),[bounce]);
   const environment = useMaterialEnvironment(presentation &&
     (objects.length>0||detectedObjects.length>0||m.openings.some(o=>o.kind==="window"&&o.status==="confirmed")||
-      floors.finishes.some(finish=>"normalMap" in finish && !!finish.normalMap)));
+      floors.finishes.some(finish=>"normalMap" in finish && !!finish.normalMap)),detail?lighting:"daylight");
   return <>
     {lights&&(presentation?<><hemisphereLight color={light.fill} groundColor={light.bounce} intensity={light.ambient}/>
       <primitive object={sunTarget}/>
@@ -283,7 +293,8 @@ export function SceneMesh({m, objects, detectedObjects = [], closedDoorIds, floo
       return <group key={room.id}>
         {surfaces.map((shape,j)=><mesh key={j} receiveShadow={presentation} rotation={[-Math.PI/2,0,0]} position={[0,i*0.00002,0]} userData={{maskId:i+2,walkFloor:true}}>
           <shapeGeometry args={[shape]}/>
-          <meshStandardMaterial key={photoFloor?"photo":"map" in finish?"pattern":"solid"} {...finish}
+          <meshStandardMaterial key={(photoFloor?"photo":"map" in finish?"pattern":"solid")+(bounce?.has(room.id)?"-lit":"")} {...finish}
+            lightMap={bounce?.get(room.id)??null} lightMapIntensity={1.5}
             envMap={photoFloor?environment:null} envMapIntensity={.42} side={T.DoubleSide}/>
         </mesh>)}
       </group>;
