@@ -6,12 +6,14 @@ import {withDerived,metersPerPixel,wallFootprint,inset} from '../lib/plan/derive
 import {wallPieces} from '../lib/plan/mesh';
 import {moveNode,deleteWall,addWall} from '../lib/plan/ops';
 import {connectedWallFace} from '../lib/plan/wallFaces';
+import {windowLightMaps} from "../lib/plan/windowLight";
 import {samplePlan} from '../lib/plan/showcaseSample';
 import {housePlacement} from '../lib/plan/houseOverview';
 import {sceneReview} from "../lib/plan/sceneReview";
 import {closetOptions} from "../lib/plan/closetDesigner";
 import {dimensions,objectName} from '../lib/plan/furnitureCatalog';
 import {fitsFloor} from '../lib/plan/furnitureFit';
+import {furnitureContacts} from "../lib/plan/furnitureContacts";
 import {furnitureParts,makeFurnitureResources} from '../lib/plan/furnitureModels';
 
 test('wall face continues past a partition on the opposite side only',()=>{
@@ -137,4 +139,65 @@ test("closet designer keeps the baseline and offers two measured walk-through la
  }
  expect(scene.objects).toHaveLength(0);
  expect(plan.walls).toHaveLength(samplePlan.walls.length);
+});
+
+
+test("tour relief shares grain and weave maps without changing geometry or glass",()=>{
+ const detailed=makeFurnitureResources("hotel",true);
+ const standard=makeFurnitureResources("hotel");
+ try{
+   expect(detailed.material("oak").bumpMap).toBeTruthy();
+   expect(detailed.material("oak").bumpMap).toBe(detailed.material("walnut").map);
+   expect(detailed.material("linen").bumpMap).not.toBe(detailed.material("oak").bumpMap);
+   expect(detailed.material("glass").bumpMap).toBeNull();
+   expect(standard.material("linen").bumpMap).toBeNull();
+   expect(detailed.geometry("soft").attributes.position.array).toEqual(standard.geometry("soft").attributes.position.array);
+ }finally{ detailed.dispose();standard.dispose(); }
+});
+
+
+test("floor contacts rotate with measured furniture and skip suspended items",()=>{
+ const base={id:"one",position:{x:300,y:400},rotation:90};
+ const items=(["tv","console_floating","cooktop","rug"] as const).map(kind=>({...base,kind,...dimensions(kind)}));
+ expect(furnitureContacts(items,.01)).toBeNull();
+ const bed={...base,kind:"bed" as const,...dimensions("bed")};
+ const geometry=furnitureContacts([...items,bed,{...bed,id:"two",position:{x:600,y:400}}],.01)!;
+ expect(geometry.index?.count).toEqual(12);
+ const points=geometry.getAttribute("position");
+ expect(points.getX(0)).toBeCloseTo(3+bed.depth/2+.12);
+ expect(points.getZ(0)).toBeCloseTo(4-bed.width/2-.12);
+ expect(points.getX(4)-points.getX(0)).toBeCloseTo(3);
+ geometry.dispose();
+});
+
+
+test("window bounce stays in the host room and fades away from the opening",()=>{
+ const opening=samplePlan.openings[0];
+ const plan={...samplePlan,openings:[opening]};
+ const maps=windowLightMaps(plan,.01,"daylight");
+ expect([...maps.keys()]).toEqual(["living"]);
+ const map=maps.get("living")!;
+ const red=(x:number,y:number)=>map.image.data[4*(64*y+x)];
+ expect(red(45,62)).toBeGreaterThan(red(45,32));
+ expect(red(45,62)).toBeGreaterThan(red(1,62));
+ expect(map.repeat.x).toBeCloseTo(1/6.4);
+ map.dispose();
+ expect(windowLightMaps({...plan,openings:[{...opening,status:"proposed"}]},.01,"morning").size).toBe(0);
+ expect(windowLightMaps({...plan,walls:plan.walls.map(w=>({...w,exterior:false}))},.01,"morning").size).toBe(0);
+});
+
+
+test("bedroom details fit measured furniture and adapt to single and double mattresses",()=>{
+ const base={id:"bedroom",position:{x:0,y:0},rotation:0};
+ for(const width of [1,1.9]){
+   const bed={...base,kind:"bed" as const,width,height:.9,depth:2.12,mattressWidth:width-.1,mattressDepth:2};
+   expect(furnitureParts(bed).filter(part=>part.shape==="pillow")).toHaveLength(width===1?1:2);
+   for(const item of [bed,{...base,kind:"wardrobe" as const,width,height:2.2,depth:.6}]){
+     for(const part of furnitureParts(item,"hotel")){
+       expect(Math.abs(part.position[0])+part.size[0]/2).toBeLessThanOrEqual(item.width/2+1e-6);
+       expect(Math.abs(part.position[2])+part.size[2]/2).toBeLessThanOrEqual(item.depth/2+1e-6);
+       expect(part.position[1]+part.size[1]/2).toBeLessThanOrEqual(item.height+1e-6);
+     }
+   }
+ }
 });

@@ -1,4 +1,4 @@
-import {BoxGeometry, BufferGeometry, CanvasTexture, CylinderGeometry, DoubleSide, Float32BufferAttribute, LatheGeometry, MeshStandardMaterial,
+import {BoxGeometry, BufferGeometry, DataTexture, LinearFilter, LinearMipmapLinearFilter, CylinderGeometry, DoubleSide, Float32BufferAttribute, LatheGeometry, MeshStandardMaterial,
   RepeatWrapping, SphereGeometry, SRGBColorSpace, Vector2} from "three";
 import {RoundedBoxGeometry} from "three/addons/geometries/RoundedBoxGeometry.js";
 import {homePresets, type HomePreset} from "./homePresets";
@@ -17,7 +17,7 @@ const palette = {
 } as const;
 export type FurnitureFinish = keyof typeof palette;
 export const furnitureColor = (finish: FurnitureFinish) => palette[finish][0];
-type Shape = "box" | "soft" | "upholstered" | "sphere" | "tube" | "bowl" | "pot" |
+type Shape = "box" | "soft" | "pillow" | "upholstered" | "sphere" | "tube" | "bowl" | "pot" |
   "vantageBody" | "vantageCabin" | "vantageRoof" | "vantageGrille" | "wheel";
 type XYZ = [number,number,number];
 type Part = {position:XYZ;size:XYZ;finish:FurnitureFinish;shape:Shape;turn?:XYZ};
@@ -45,6 +45,7 @@ function coachwork(profiles:[number,number,number,number,number][]) {
 const geometries = {
   box:()=>new BoxGeometry(1,1,1),
   soft:()=>new RoundedBoxGeometry(1,1,1,2,.055),
+  pillow:()=>new RoundedBoxGeometry(1,1,1,4,.36),
   upholstered:()=>new RoundedBoxGeometry(1,1,1,2,.15),
   sphere:()=>new SphereGeometry(.5,16,10),
   tube:()=>new CylinderGeometry(.5,.5,1,20),
@@ -75,18 +76,19 @@ const geometries = {
 } satisfies Record<Shape,()=>import("three").BufferGeometry>;
 
 function materialMap(style:"weave"|"grain"){
-  const canvas=document.createElement("canvas");
-  canvas.width=canvas.height=128;
-  const context=canvas.getContext("2d")!;
-  const image=context.createImageData(128,128);
+  const pixels=new Uint8ClampedArray(128*128*4);
   for(let y=0;y<128;y++)for(let x=0;x<128;x++){
     const noise=((x*271+y*313+x*y*37)%41)/41-.5;
     const tone=style==="weave"?232+noise*18+((x^y)&1)*12:
       226+14*Math.sin(y*Math.PI/8+Math.sin(x*Math.PI/32)*.7)+7*Math.cos(y*Math.PI/2)+noise*10;
-    image.data.set([tone,tone,tone,255],4*(y*128+x));
+    pixels.set([tone,tone,tone,255],4*(y*128+x));
   }
-  context.putImageData(image,0,0);
-  const texture=new CanvasTexture(canvas);
+  const texture=new DataTexture(new Uint8Array(pixels.buffer),128,128);
+  texture.flipY=true;
+  texture.generateMipmaps=true;
+  texture.magFilter=LinearFilter;
+  texture.minFilter=LinearMipmapLinearFilter;
+  texture.needsUpdate=true;
   texture.wrapS=texture.wrapT=RepeatWrapping;
   texture.repeat.set(2,2);
   texture.colorSpace=SRGBColorSpace;
@@ -94,11 +96,11 @@ function materialMap(style:"weave"|"grain"){
   return texture;
 }
 
-export function makeFurnitureResources(designPreset?:HomePreset|null){
+export function makeFurnitureResources(designPreset?:HomePreset|null, detail=false){
   const preset = designPreset ? homePresets[designPreset] : undefined;
   const shapes=new Map<Shape,import("three").BufferGeometry>();
   const materials=new Map<FurnitureFinish,MeshStandardMaterial>();
-  const maps=new Map<"weave"|"grain",CanvasTexture>();
+  const maps=new Map<"weave"|"grain",DataTexture>();
   return {
     geometry(shape:Shape){
       let geometry=shapes.get(shape);
@@ -116,6 +118,9 @@ export function makeFurnitureResources(designPreset?:HomePreset|null){
         let map=style?maps.get(style):undefined;
         if(style&&!map){map=materialMap(style);maps.set(style,map);}
         material=new MeshStandardMaterial({color,roughness,metalness,map:map??null,
+          // Reuse the grain/weave luminance for small-scale relief. Bump mapping
+          // perturbs normals only, keeping measured silhouettes unchanged.
+          ...(detail&&map?{bumpMap:map,bumpScale:style==="grain"?.003:.006}:{}),
           ...(finish==="glass"?{transparent:true,opacity:.22,side:DoubleSide,depthWrite:false}:{})});
         materials.set(finish,material);
       }
@@ -270,9 +275,23 @@ export function furnitureParts(o:Item, designPreset?:HomePreset|null):Part[]{
       add(0,.59,-.473,1,.82,.054,"oak");
       const w=(o.mattressWidth??o.width*.95)/o.width,d=(o.mattressDepth??o.depth*.94)/o.depth;
       add(0,.48,.018,w,.24,d,"linen","upholstered");
-      add(0,.61,.123,w*.99,.064,d*.75,"sage","upholstered");
-      add(0,.647,.281,w,.049,d*.33,"linen","upholstered");
-      for(const x of [-.224,.224])add(x*w,.643,-d*.346,w*.415,.135,d*.204,"linen","upholstered");
+      // Keep soft goods relative to the actual mattress, not the outer frame.
+      const at=(fraction:number)=>.018+d*fraction;
+      const panels=boutique?5:2;
+      for(let i=0;i<panels;i++){
+        add(((i+.5)/panels-.5)*.96,.79,-.438,.945/panels,.35,.035,
+          boutique?"sage":"linen","upholstered");
+      }
+      add(0,.615,at(.128),w*.99,.074,d*.73,"sage","upholstered");
+      add(0,.66,at(-.195),w*.985,.043,d*.09,"linen","upholstered");
+      add(0,.659,at(.324),w,.053,d*.255,country?"rust":"linen","upholstered");
+      add(0,.686,at(.25),w*.99,.024,d*.055,country?"linen":"rust","soft");
+      const pillows=w*o.width<1.25?1:2;
+      for(let i=0;i<pillows;i++){
+        const x=((i+.5)/pillows-.5)*w*.94;
+        add(x,.665,at(-.352),w*.86/pillows,.155,d*.20,"linen","pillow");
+        if(boutique)add(x,.718,at(-.265),w*.59/pillows,.17,d*.105,"rust","pillow");
+      }
       break;
     }
     case "table":case "coffee_table":
@@ -284,9 +303,19 @@ export function furnitureParts(o:Item, designPreset?:HomePreset|null):Part[]{
       add(0,.42,0,1,.84,1,"edge","upholstered");
       add(0,.66,0,.91,.68,.911,"rug","upholstered");
       break;
-    case "wardrobe":
-      cabinet("oak",3,.03,.987,false);
+    case "wardrobe": {
+      const doors=Math.max(2,Math.min(8,Math.round(o.width/.55)));
+      add(0,.035,0,.94,.07,.88,"walnut");
+      add(0,.52,-.035,1,.96,.93,"oak");
+      for(let i=0;i<doors;i++){
+        const x=(i+.5)/doors-.5;
+        add(x,.52,.455,.984/doors,.953,.05,"oak","box");
+        const side=i%2===0?1:-1;
+        add(x+side*.38/doors,.48,.489,Math.min(.05/doors,.018/o.width),
+          Math.min(.34,.52/o.height),.022,boutique?"chrome":"black","soft");
+      }
       break;
+    }
     case "nightstand":case "console_floating":case "console_standing":
       if(o.kind!=="console_floating")legs(.39,.32,.25);
       cabinet("oak",o.kind==="nightstand"?2:3,o.kind==="console_floating"?0:.22,.94,false);
