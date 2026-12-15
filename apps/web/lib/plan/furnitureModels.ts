@@ -1,4 +1,4 @@
-import {BoxGeometry, BufferGeometry, CanvasTexture, CylinderGeometry, DoubleSide, Float32BufferAttribute, LatheGeometry, MeshStandardMaterial,
+import {BoxGeometry, BufferGeometry, DataTexture, LinearFilter, LinearMipmapLinearFilter, CylinderGeometry, DoubleSide, Float32BufferAttribute, LatheGeometry, MeshStandardMaterial,
   RepeatWrapping, SphereGeometry, SRGBColorSpace, Vector2} from "three";
 import {RoundedBoxGeometry} from "three/addons/geometries/RoundedBoxGeometry.js";
 import {homePresets, type HomePreset} from "./homePresets";
@@ -75,18 +75,19 @@ const geometries = {
 } satisfies Record<Shape,()=>import("three").BufferGeometry>;
 
 function materialMap(style:"weave"|"grain"){
-  const canvas=document.createElement("canvas");
-  canvas.width=canvas.height=128;
-  const context=canvas.getContext("2d")!;
-  const image=context.createImageData(128,128);
+  const pixels=new Uint8ClampedArray(128*128*4);
   for(let y=0;y<128;y++)for(let x=0;x<128;x++){
     const noise=((x*271+y*313+x*y*37)%41)/41-.5;
     const tone=style==="weave"?232+noise*18+((x^y)&1)*12:
       226+14*Math.sin(y*Math.PI/8+Math.sin(x*Math.PI/32)*.7)+7*Math.cos(y*Math.PI/2)+noise*10;
-    image.data.set([tone,tone,tone,255],4*(y*128+x));
+    pixels.set([tone,tone,tone,255],4*(y*128+x));
   }
-  context.putImageData(image,0,0);
-  const texture=new CanvasTexture(canvas);
+  const texture=new DataTexture(new Uint8Array(pixels.buffer),128,128);
+  texture.flipY=true;
+  texture.generateMipmaps=true;
+  texture.magFilter=LinearFilter;
+  texture.minFilter=LinearMipmapLinearFilter;
+  texture.needsUpdate=true;
   texture.wrapS=texture.wrapT=RepeatWrapping;
   texture.repeat.set(2,2);
   texture.colorSpace=SRGBColorSpace;
@@ -94,11 +95,11 @@ function materialMap(style:"weave"|"grain"){
   return texture;
 }
 
-export function makeFurnitureResources(designPreset?:HomePreset|null){
+export function makeFurnitureResources(designPreset?:HomePreset|null, detail=false){
   const preset = designPreset ? homePresets[designPreset] : undefined;
   const shapes=new Map<Shape,import("three").BufferGeometry>();
   const materials=new Map<FurnitureFinish,MeshStandardMaterial>();
-  const maps=new Map<"weave"|"grain",CanvasTexture>();
+  const maps=new Map<"weave"|"grain",DataTexture>();
   return {
     geometry(shape:Shape){
       let geometry=shapes.get(shape);
@@ -116,6 +117,9 @@ export function makeFurnitureResources(designPreset?:HomePreset|null){
         let map=style?maps.get(style):undefined;
         if(style&&!map){map=materialMap(style);maps.set(style,map);}
         material=new MeshStandardMaterial({color,roughness,metalness,map:map??null,
+          // Reuse the grain/weave luminance for small-scale relief. Bump mapping
+          // perturbs normals only, keeping measured silhouettes unchanged.
+          ...(detail&&map?{bumpMap:map,bumpScale:style==="grain"?.003:.006}:{}),
           ...(finish==="glass"?{transparent:true,opacity:.22,side:DoubleSide,depthWrite:false}:{})});
         materials.set(finish,material);
       }

@@ -125,8 +125,8 @@ function CatalogFurniture({asset,item,maskId,presentation,environment}:{asset:No
   return <primitive object={model}/>;
 }
 
-function FurnitureMeshes({objects,scale,presentation,environment,preview=false,designPreset}:{objects:Item[];scale:number;presentation:boolean;environment:T.Texture|null;preview?:boolean;designPreset?:HomePreset|null}){
-  const resources=useMemo(()=>makeFurnitureResources(designPreset),[designPreset]);
+function FurnitureMeshes({objects,scale,presentation,environment,preview=false,designPreset,detail=false}:{detail?:boolean;objects:Item[];scale:number;presentation:boolean;environment:T.Texture|null;preview?:boolean;designPreset?:HomePreset|null}){
+  const resources=useMemo(()=>makeFurnitureResources(designPreset,detail),[designPreset,detail]);
   useEffect(()=>()=>resources.dispose(),[resources]);
   const [assets,setAssets]=useState<Partial<Record<Item["kind"],FurnitureAsset>>>({});
   const kinds=[...new Set(objects.map(item=>item.kind))].sort().join(",");
@@ -160,7 +160,7 @@ function Windows({plan,environment,shadows,designPreset,finishes}:{plan:PlanMode
   return <primitive object={windows.group}/>;
 }
 
-export function SceneMesh({m, objects, detectedObjects = [], closedDoorIds, floorStyle={}, wallFinishes, windowFinishes, designPreset, presentation=false, cutaway=false, walkGround=false, lights=true, lighting="daylight", showYard=true}: {m: PlanModel; objects: Item[]; detectedObjects?: Item[]; closedDoorIds?: string[]; floorStyle?:FloorStyle; wallFinishes?:Scene["wallFinishes"]; windowFinishes?:Scene["windowFinishes"]; designPreset?:HomePreset|null; presentation?:boolean; cutaway?:boolean; walkGround?:boolean; lights?:boolean; lighting?:TourLighting; showYard?:boolean}) {
+export function SceneMesh({m, objects, detectedObjects = [], closedDoorIds, floorStyle={}, wallFinishes, windowFinishes, designPreset, presentation=false, cutaway=false, walkGround=false, lights=true, detail=true, lighting="daylight", showYard=true}: {m: PlanModel; objects: Item[]; detectedObjects?: Item[]; closedDoorIds?: string[]; floorStyle?:FloorStyle; wallFinishes?:Scene["wallFinishes"]; windowFinishes?:Scene["windowFinishes"]; designPreset?:HomePreset|null; presentation?:boolean; cutaway?:boolean; walkGround?:boolean; lights?:boolean; detail?:boolean; lighting?:TourLighting; showYard?:boolean}) {
   const scale = metersPerPixel(m)!;
   const {floorFinish="default",floorMaterial,roomFloorMaterials}=floorStyle;
   const preset=designPreset?homePresets[designPreset]:undefined;
@@ -298,7 +298,7 @@ export function SceneMesh({m, objects, detectedObjects = [], closedDoorIds, floo
         </mesh>
       </group>)}
     </group>)}
-    <FurnitureMeshes designPreset={designPreset} objects={objects} scale={scale} presentation={presentation} environment={environment}/>
+    <FurnitureMeshes detail={presentation&&detail} designPreset={designPreset} objects={objects} scale={scale} presentation={presentation} environment={environment}/>
     {detectedObjects.length>0&&<group name="Detected furniture preview" userData={{fixturePreview:true}}>
       <FurnitureMeshes preview designPreset={designPreset} objects={detectedObjects} scale={scale} presentation={presentation} environment={environment}/>
     </group>}

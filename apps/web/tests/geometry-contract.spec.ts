@@ -138,3 +138,17 @@ test("closet designer keeps the baseline and offers two measured walk-through la
  expect(scene.objects).toHaveLength(0);
  expect(plan.walls).toHaveLength(samplePlan.walls.length);
 });
+
+
+test("tour relief shares grain and weave maps without changing geometry or glass",()=>{
+ const detailed=makeFurnitureResources("hotel",true);
+ const standard=makeFurnitureResources("hotel");
+ try{
+   expect(detailed.material("oak").bumpMap).toBeTruthy();
+   expect(detailed.material("oak").bumpMap).toBe(detailed.material("walnut").map);
+   expect(detailed.material("linen").bumpMap).not.toBe(detailed.material("oak").bumpMap);
+   expect(detailed.material("glass").bumpMap).toBeNull();
+   expect(standard.material("linen").bumpMap).toBeNull();
+   expect(detailed.geometry("soft").attributes.position.array).toEqual(standard.geometry("soft").attributes.position.array);
+ }finally{ detailed.dispose();standard.dispose(); }
+});
