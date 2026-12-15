@@ -803,3 +803,30 @@ test("lens changes preserve the walk position across rotation and graphics modes
   expect(current.horizontalFovDegrees).toBeCloseTo(90);
   expect(current.eyeXYZ).toEqual(initial.eyeXYZ);
 });
+
+
+test("lighting changes the exported image and prompt without moving the camera",async({page})=>{
+  test.setTimeout(60000);
+  const {readFile}=await import("node:fs/promises");
+  await page.setViewportSize({width:390,height:844});
+  await page.goto("/phone/showcase/sample");
+  await openTools(page);
+  async function download(name:string){
+    const pending=page.waitForEvent("download");
+    await page.getByRole("button",{name}).click();
+    return readFile((await (await pending).path())!);
+  }
+  const prompt=async()=> (await download("Download view prompt")).toString();
+  const camera=(s:string)=>JSON.parse(s.trim().split("\n").at(-1)!).camera;
+  const before=await prompt();
+  const image=await download("Download view image");
+  await page.getByRole("combobox",{name:"Lighting"}).selectOption("golden");
+  const after=await prompt();
+  expect(after).toContain("Low amber sunlight");
+  expect(after).not.toContain("soft daylight");
+  expect(camera(after)).toEqual(camera(before));
+  expect(image.equals(await download("Download view image"))).toBe(false);
+  await page.getByRole("combobox",{name:"Lighting"}).selectOption("overcast");
+  await page.getByRole("button",{name:"Performance mode"}).click();
+  expect(await prompt()).toContain("Cool diffuse overcast light");
+});

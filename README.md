@@ -93,6 +93,7 @@ Before upgrading an existing installation, stop Florp and make the offline backu
 
 - Phone and editor extraction requests with progress IDs are queued locally. Leave Florp running; reopening the same floor can join pending work. Interrupted jobs resume on startup, and newer edits block stale results.
 - Open tour tools to choose a 70°, 90°, 100° or 120° lens. Performance mode lowers interactive resolution and disables shadows. Saved captures retain the renderer frame.
+- Use **Tour tools → Lighting** to compare Daylight, Morning, Golden hour and Overcast without moving the camera. The tour image and prompt downloads reflect the selected preset. This is a session preview, not a saved design change or a simulation of sun position at your address.
 - In Review plan, **Help me decide** sends your description and opening type to the configured LLM only after **Send to AI**. Set LLM_API_KEY, LLM_BASE_URL and LLM_MODEL in the API environment for a compatible chat completions provider. No image or project ID is included in that provider request. Choose the final action manually.
 - Check `http://localhost:8000/health/jobs` for aggregate job counts. The API logs extraction durations in milliseconds. A waiting render has not yet been claimed. For an interrupted submission, check the provider before generating again. Restored backups disable waiting renders to avoid duplicates.
 

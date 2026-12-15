@@ -14,6 +14,7 @@ import {stairCutouts, stairHeadroom} from "../../lib/plan/stairLevels";
 import { makeWindows } from "../../lib/plan/windowFrames";
 import { savedPose } from "../../lib/plan/camera";
 import { floorFinishes, type Capture, type Frame, type Item, type Scene, type View } from "../../lib/plan/scene";
+import {tourLighting, type TourLighting} from "../../lib/plan/tourLighting";
 import {homePresets, presetFloor, type HomePreset} from "../../lib/plan/homePresets";
 import { furnitureParts, makeFurnitureResources } from "../../lib/plan/furnitureModels";
 import { loadFurnitureAsset, scaledFurnitureAsset } from "../../lib/plan/furnitureAssets";
@@ -159,13 +160,18 @@ function Windows({plan,environment,shadows,designPreset,finishes}:{plan:PlanMode
   return <primitive object={windows.group}/>;
 }
 
-export function SceneMesh({m, objects, detectedObjects = [], closedDoorIds, floorStyle={}, wallFinishes, windowFinishes, designPreset, presentation=false, cutaway=false, walkGround=false, lights=true, showYard=true}: {m: PlanModel; objects: Item[]; detectedObjects?: Item[]; closedDoorIds?: string[]; floorStyle?:FloorStyle; wallFinishes?:Scene["wallFinishes"]; windowFinishes?:Scene["windowFinishes"]; designPreset?:HomePreset|null; presentation?:boolean; cutaway?:boolean; walkGround?:boolean; lights?:boolean; showYard?:boolean}) {
+export function SceneMesh({m, objects, detectedObjects = [], closedDoorIds, floorStyle={}, wallFinishes, windowFinishes, designPreset, presentation=false, cutaway=false, walkGround=false, lights=true, lighting="daylight", showYard=true}: {m: PlanModel; objects: Item[]; detectedObjects?: Item[]; closedDoorIds?: string[]; floorStyle?:FloorStyle; wallFinishes?:Scene["wallFinishes"]; windowFinishes?:Scene["windowFinishes"]; designPreset?:HomePreset|null; presentation?:boolean; cutaway?:boolean; walkGround?:boolean; lights?:boolean; lighting?:TourLighting; showYard?:boolean}) {
   const scale = metersPerPixel(m)!;
   const {floorFinish="default",floorMaterial,roomFloorMaterials}=floorStyle;
   const preset=designPreset?homePresets[designPreset]:undefined;
   const width=m.imageTransform.width*scale, depth=m.imageTransform.height*scale;
   const sunTarget=useMemo(()=>{const target=new T.Object3D();target.position.set(width/2,0,depth/2);return target;},[width,depth]);
   const shadowSize=Math.max(4,width,depth)*.8;
+  const light=tourLighting[lighting];
+  const direction=light.direction;
+  const sunPosition:[number,number,number]=direction
+    ? [width/2+direction[0]*shadowSize,direction[1]*shadowSize,depth/2+direction[2]*shadowSize]
+    : [width*.25,shadowSize*1.5,-depth*.25];
   const walls = useMemo(()=>wallPieces(m),[m]);
   const tiled=Object.values(wallFinishes??{}).some(({a,b})=>a?.kind==="tile"||b?.kind==="tile");
   const wallTiles=useMemo(()=>tiled?floorTexture({kind:"tile",widthM:.6,lengthM:.6}):null,[tiled]);
@@ -232,10 +238,10 @@ export function SceneMesh({m, objects, detectedObjects = [], closedDoorIds, floo
     (objects.length>0||detectedObjects.length>0||m.openings.some(o=>o.kind==="window"&&o.status==="confirmed")||
       floors.finishes.some(finish=>"normalMap" in finish && !!finish.normalMap)));
   return <>
-    {lights&&(presentation?<><hemisphereLight color="#fff6ea" groundColor="#b4b3aa" intensity={1.45}/>
+    {lights&&(presentation?<><hemisphereLight color={light.fill} groundColor={light.bounce} intensity={light.ambient}/>
       <primitive object={sunTarget}/>
-      <directionalLight color="#fff0d6" intensity={2} castShadow target={sunTarget}
-        position={[width*.25,shadowSize*1.5,-depth*.25]} shadow-mapSize={[1024,1024]}
+      <directionalLight color={light.sun} intensity={light.intensity} castShadow={light.intensity>0} target={sunTarget}
+        position={sunPosition} shadow-mapSize={[1024,1024]}
         shadow-camera-left={-shadowSize} shadow-camera-right={shadowSize} shadow-camera-top={shadowSize}
         shadow-camera-bottom={-shadowSize} shadow-camera-far={shadowSize*4} shadow-normalBias={.022} shadow-bias={-.0001}/>
     </>:<><ambientLight intensity={1.25}/><directionalLight position={[5,10,3]} intensity={2}/></>)}
