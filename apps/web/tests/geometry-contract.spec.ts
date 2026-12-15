@@ -185,3 +185,19 @@ test("window bounce stays in the host room and fades away from the opening",()=>
  expect(windowLightMaps({...plan,openings:[{...opening,status:"proposed"}]},.01,"morning").size).toBe(0);
  expect(windowLightMaps({...plan,walls:plan.walls.map(w=>({...w,exterior:false}))},.01,"morning").size).toBe(0);
 });
+
+
+test("bedroom details fit measured furniture and adapt to single and double mattresses",()=>{
+ const base={id:"bedroom",position:{x:0,y:0},rotation:0};
+ for(const width of [1,1.9]){
+   const bed={...base,kind:"bed" as const,width,height:.9,depth:2.12,mattressWidth:width-.1,mattressDepth:2};
+   expect(furnitureParts(bed).filter(part=>part.shape==="pillow")).toHaveLength(width===1?1:2);
+   for(const item of [bed,{...base,kind:"wardrobe" as const,width,height:2.2,depth:.6}]){
+     for(const part of furnitureParts(item,"hotel")){
+       expect(Math.abs(part.position[0])+part.size[0]/2).toBeLessThanOrEqual(item.width/2+1e-6);
+       expect(Math.abs(part.position[2])+part.size[2]/2).toBeLessThanOrEqual(item.depth/2+1e-6);
+       expect(part.position[1]+part.size[1]/2).toBeLessThanOrEqual(item.height+1e-6);
+     }
+   }
+ }
+});
