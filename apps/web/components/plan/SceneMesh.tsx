@@ -16,6 +16,7 @@ import { savedPose } from "../../lib/plan/camera";
 import { floorFinishes, type Capture, type Frame, type Item, type Scene, type View } from "../../lib/plan/scene";
 import {tourLighting, type TourLighting} from "../../lib/plan/tourLighting";
 import {homePresets, presetFloor, type HomePreset} from "../../lib/plan/homePresets";
+import { furnitureContacts } from "../../lib/plan/furnitureContacts";
 import { furnitureParts, makeFurnitureResources } from "../../lib/plan/furnitureModels";
 import { loadFurnitureAsset, scaledFurnitureAsset } from "../../lib/plan/furnitureAssets";
 import { floorMaterialFor, floorSurface, floorTexture, loadFloorPhotos, type PhotoFloor } from "../../lib/plan/floorMaterials";
@@ -123,6 +124,26 @@ function CatalogFurniture({asset,item,maskId,presentation,environment}:{asset:No
   },[asset,id,kind,width,height,depth,maskId,presentation,environment]);
   useEffect(()=>()=>materials.forEach(material=>material.dispose()),[materials]);
   return <primitive object={model}/>;
+}
+
+function ContactShadows({objects,scale}:{objects:Item[];scale:number}){
+  const geometry=useMemo(()=>furnitureContacts(objects,scale),[objects,scale]);
+  useEffect(()=>()=>geometry?.dispose(),[geometry]);
+  if(!geometry)return null;
+  return <mesh geometry={geometry} raycast={()=>{}} renderOrder={-1}>
+    <shaderMaterial transparent depthWrite={false} vertexShader={`
+      varying vec2 footprint;
+      void main(){
+        footprint=uv;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);
+      }`} fragmentShader={`
+      varying vec2 footprint;
+      void main(){
+        vec2 p=abs(footprint*2.0-1.0);
+        float edge=length(max(p-0.58,0.0));
+        gl_FragColor=vec4(0.0,0.0,0.0,0.24*(1.0-smoothstep(0.0,0.42,edge)));
+      }`}/>
+  </mesh>;
 }
 
 function FurnitureMeshes({objects,scale,presentation,environment,preview=false,designPreset,detail=false}:{detail?:boolean;objects:Item[];scale:number;presentation:boolean;environment:T.Texture|null;preview?:boolean;designPreset?:HomePreset|null}){
@@ -298,6 +319,7 @@ export function SceneMesh({m, objects, detectedObjects = [], closedDoorIds, floo
         </mesh>
       </group>)}
     </group>)}
+    {presentation&&detail&&<ContactShadows objects={objects} scale={scale}/>}
     <FurnitureMeshes detail={presentation&&detail} designPreset={designPreset} objects={objects} scale={scale} presentation={presentation} environment={environment}/>
     {detectedObjects.length>0&&<group name="Detected furniture preview" userData={{fixturePreview:true}}>
       <FurnitureMeshes preview designPreset={designPreset} objects={detectedObjects} scale={scale} presentation={presentation} environment={environment}/>

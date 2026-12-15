@@ -12,6 +12,7 @@ import {sceneReview} from "../lib/plan/sceneReview";
 import {closetOptions} from "../lib/plan/closetDesigner";
 import {dimensions,objectName} from '../lib/plan/furnitureCatalog';
 import {fitsFloor} from '../lib/plan/furnitureFit';
+import {furnitureContacts} from "../lib/plan/furnitureContacts";
 import {furnitureParts,makeFurnitureResources} from '../lib/plan/furnitureModels';
 
 test('wall face continues past a partition on the opposite side only',()=>{
@@ -151,4 +152,19 @@ test("tour relief shares grain and weave maps without changing geometry or glass
    expect(standard.material("linen").bumpMap).toBeNull();
    expect(detailed.geometry("soft").attributes.position.array).toEqual(standard.geometry("soft").attributes.position.array);
  }finally{ detailed.dispose();standard.dispose(); }
+});
+
+
+test("floor contacts rotate with measured furniture and skip suspended items",()=>{
+ const base={id:"one",position:{x:300,y:400},rotation:90};
+ const items=(["tv","console_floating","cooktop","rug"] as const).map(kind=>({...base,kind,...dimensions(kind)}));
+ expect(furnitureContacts(items,.01)).toBeNull();
+ const bed={...base,kind:"bed" as const,...dimensions("bed")};
+ const geometry=furnitureContacts([...items,bed,{...bed,id:"two",position:{x:600,y:400}}],.01)!;
+ expect(geometry.index?.count).toEqual(12);
+ const points=geometry.getAttribute("position");
+ expect(points.getX(0)).toBeCloseTo(3+bed.depth/2+.12);
+ expect(points.getZ(0)).toBeCloseTo(4-bed.width/2-.12);
+ expect(points.getX(4)-points.getX(0)).toBeCloseTo(3);
+ geometry.dispose();
 });
